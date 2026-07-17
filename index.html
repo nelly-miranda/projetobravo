@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Bravoie · Fluxo Completo BPMN</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+  :root{
+    --navy:#14142B; --amber:#D9A441; --grafite:#3A3A3A; --softgray:#8A8A8A;
+    --hairline:#E3E3E3; --cream:#F7F3EA;
+  }
+  *{box-sizing:border-box;}
+  body{font-family:'Inter',Arial,sans-serif; background:#fff; color:var(--grafite); margin:0; padding:28px 24px 60px;}
+  .kicker{font-size:12px; font-weight:700; letter-spacing:2px; color:var(--amber); text-transform:uppercase; margin:0 0 6px;}
+  h1{font-size:26px; color:var(--navy); margin:0 0 4px; font-weight:800;}
+  .subtitle{color:var(--softgray); font-size:14px; margin:0 0 18px;}
+  .layout{display:flex; gap:18px; align-items:flex-start;}
+  .canvas-wrap{flex:1; border:1px solid var(--hairline); border-radius:10px; padding:8px; overflow:auto; background:#FDFDFD; max-height:80vh;}
+  svg{display:block; min-width:1300px;}
+  .node{cursor:pointer; transition:filter .15s ease;}
+  .node:hover rect, .node:hover circle, .node:hover polygon{stroke:var(--amber); stroke-width:2.6;}
+  .panel{
+    width:330px; flex:none; border:1px solid var(--hairline); border-radius:10px; padding:20px;
+    background:#FFFFFF; position:sticky; top:20px; min-height:340px;
+  }
+  .panel-kicker{font-size:11px; font-weight:700; letter-spacing:1.5px; color:var(--amber); text-transform:uppercase; margin:0 0 6px;}
+  .panel h2{font-size:18px; color:var(--navy); margin:0 0 10px; font-weight:700;}
+  .panel .lane-tag{display:inline-block; font-size:10.5px; font-weight:700; color:#fff; background:var(--navy); padding:3px 9px; border-radius:999px; margin-bottom:12px;}
+  .panel p{font-size:13.5px; line-height:1.55; color:var(--grafite); margin:0 0 12px;}
+  .panel .section-label{font-size:11px; font-weight:700; color:var(--softgray); text-transform:uppercase; letter-spacing:1px; margin:14px 0 6px;}
+  .panel ul{margin:0; padding-left:18px;}
+  .panel li{font-size:12.5px; line-height:1.6; color:var(--grafite); border-bottom:1px solid var(--hairline); padding:4px 0;}
+  .panel li:last-child{border-bottom:none;}
+  .panel .empty{color:var(--softgray); font-size:13px; font-style:italic;}
+  .controls{display:flex; gap:10px; margin-bottom:14px;}
+  button{font-family:'Inter'; font-size:12.5px; font-weight:600; padding:8px 16px; border-radius:999px; border:1.5px solid var(--navy); background:#fff; color:var(--navy); cursor:pointer;}
+  button.active{background:var(--navy); color:#fff;}
+  .legend{display:flex; gap:20px; flex-wrap:wrap; margin-top:16px; padding-top:14px; border-top:1px solid var(--hairline); font-size:12px; color:var(--grafite);}
+  .legend-item{display:flex; align-items:center; gap:7px;}
+</style>
+</head>
+<body>
+
+  <p class="kicker">Bravoie · BPMN · Fluxo Completo</p>
+  <h1>Comercial → Contrato → Gestão de Projetos → Grupo de Trabalho → Financeiro</h1>
+  <p class="subtitle">Clique em qualquer card para ver a explicação daquela fase, conforme os documentos já validados. O token âmbar mostra o caminho principal de uma instância do processo.</p>
+
+  <div class="controls">
+    <button id="btnPlay" class="active">Animação: Ligada</button>
+  </div>
+
+  <div class="layout">
+    <div class="canvas-wrap">
+      <svg id="svgRoot" viewBox="0 0 1300 870" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div class="panel" id="panel">
+      <p class="panel-kicker">Detalhe da fase</p>
+      <h2>Clique em um card</h2>
+      <p class="empty">Selecione qualquer evento, tarefa ou gateway no diagrama pra ver aqui o objetivo, os campos e a equipe responsável daquela etapa, conforme o que já documentamos.</p>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="#fff" stroke="#14142B" stroke-width="1.6"/></svg> Evento de início</div>
+    <div class="legend-item"><svg width="18" height="18"><rect x="1" y="1" width="16" height="16" rx="3" fill="#fff" stroke="#14142B" stroke-width="1.6"/></svg> Tarefa</div>
+    <div class="legend-item"><svg width="18" height="18"><polygon points="9,1 17,9 9,17 1,9" fill="#fff" stroke="#14142B" stroke-width="1.6"/></svg> Gateway</div>
+    <div class="legend-item"><svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="#fff" stroke="#14142B" stroke-width="2.6"/></svg> Evento de fim</div>
+    <div class="legend-item"><svg width="18" height="18"><circle cx="9" cy="9" r="6" fill="#D9A441"/></svg> Token (instância em execução)</div>
+    <div class="legend-item">- - - Fluxo de mensagem entre raias</div>
+  </div>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const XLINK = "http://www.w3.org/1999/xlink";
+
+const lanes = [
+  {name:"COMERCIAL", cy:110},
+  {name:"CONTRATO", cy:270},
+  {name:"GESTÃO DE PROJETOS", cy:430},
+  {name:"GRUPO DE TRABALHO", cy:590},
+  {name:"FINANCEIRO", cy:750},
+];
+
+// node types: start, task, gateway, end
+const nodes = [
+  // COMERCIAL
+  {id:"c0", lane:0, type:"start", x:110, y:110, label:["Lead ou","Indicação"], detail:{
+    titulo:"Lead ou Indicação Recebida", tag:"Comercial", objetivo:"Marca o início do funil comercial: uma oportunidade chega pela carteira existente ou por indicação, o único canal ativo hoje.",
+    campos:[], equipe:"Gilcemar e Dionéia", regra:"Prospecção ativa foi abandonada — não escala com a equipe atual."}},
+  {id:"c1", lane:0, type:"task", x:250, y:110, label:["Registrar Lead","no CRM"], detail:{
+    titulo:"Registrar Lead no CRM", tag:"Comercial · Funil 10", objetivo:"Cria o negócio no funil Comercial com os dados básicos de origem.",
+    campos:["10.10 Nome do Negócio — Texto","10.30 Origem — Lista (Carteira/Indicação)","10.40 Responsável — Vínculo (usuário)"],
+    equipe:"Gilcemar / Dionéia", regra:""}},
+  {id:"c2", lane:0, type:"task", x:390, y:110, label:["Agendar/Realizar","Visita"], detail:{
+    titulo:"Agendar e Realizar Visita", tag:"Comercial · Funil 10", objetivo:"Registra a visita comercial feita ao cliente potencial.",
+    campos:["10.50 Data da Visita — Data"], equipe:"Gilcemar / Dionéia", regra:""}},
+  {id:"c3", lane:0, type:"task", x:530, y:110, label:["Qualificar","Cliente"], detail:{
+    titulo:"Qualificar Cliente", tag:"Comercial · Funil 10", objetivo:"Coleta os dados da empresa e dos contatos decisores, puxando as entidades Contato e Empresa do CRM.",
+    campos:["10.60 Contato — Vínculo","10.70 Empresa — Vínculo","10.80 Razão Social — Texto","10.90 CNPJ — Texto","10.100 Porte da Empresa — Lista","10.110 Contato Decisor (CEO/CTO) — Texto"],
+    equipe:"Gilcemar / Dionéia", regra:""}},
+  {id:"c4", lane:0, type:"task", x:670, y:110, label:["Elaborar","Proposta"], detail:{
+    titulo:"Elaborar Proposta", tag:"Comercial · Funil 10", objetivo:"Define o produto/serviço vendido, puxado do Catálogo de Produtos, e o valor proposto.",
+    campos:["10.120 Produto/Serviço — Vínculo (Catálogo)","10.130 Modalidade de Cobrança — Lista (herdada do produto)","10.150 Valor da Proposta — Monetário"],
+    equipe:"Gilcemar", regra:""}},
+  {id:"c5", lane:0, type:"task", x:810, y:110, label:["Negociar /","Follow-up"], detail:{
+    titulo:"Negociar / Follow-up", tag:"Comercial · Funil 10", objetivo:"Registra o histórico de conversas até a decisão do cliente.",
+    campos:["10.140 Histórico de Conversas — Texto multilinha"], equipe:"Gilcemar", regra:"Sem SLA automático definido ainda — pendência do AS-IS."}},
+  {id:"c6", lane:0, type:"gateway", x:950, y:110, label:["Proposta","Aprovada?"], detail:{
+    titulo:"Gateway: Proposta Aprovada?", tag:"Comercial · Decisão (XOR)", objetivo:"Decide se a proposta foi aceita pelo cliente. Só um caminho segue.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"c7", lane:0, type:"end", x:1100, y:110, label:["Fechado →","Contrato"], msg:true, detail:{
+    titulo:"Fechado — Envia para Contrato", tag:"Comercial · Fim (mensagem)", objetivo:"Encerra o funil Comercial e dispara a criação do registro no funil Contrato com os dados já coletados.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"c8", lane:0, type:"end", x:950, y:180, label:["Oportunidade","Perdida"], detail:{
+    titulo:"Oportunidade Perdida", tag:"Comercial · Fim", objetivo:"Encerra o negócio quando o cliente não aprova a proposta.",
+    campos:[], equipe:"—", regra:""}},
+
+  // CONTRATO
+  {id:"k0", lane:1, type:"start", x:110, y:270, label:["Negócio","Recebido"], msg:true, detail:{
+    titulo:"Negócio Recebido do Comercial", tag:"Contrato · Funil 20", objetivo:"Início do funil Contrato, alimentado automaticamente pelos dados do Comercial.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"k1", lane:1, type:"task", x:250, y:270, label:["Registrar","Contrato"], detail:{
+    titulo:"Registrar Contrato", tag:"Contrato · Funil 20", objetivo:"Define o tipo de negociação: pacote de horas, escopo fechado ou recorrente/sustentação.",
+    campos:["20.10 Tipo de Contrato — Lista"], equipe:"Gilcemar", regra:""}},
+  {id:"k2", lane:1, type:"task", x:390, y:270, label:["Definir","Valor-Hora"], detail:{
+    titulo:"Definir Valor-Hora", tag:"Contrato · Funil 20", objetivo:"Registra o valor-hora geral ou, em ~20% dos casos, por especialista/equipe.",
+    campos:["20.20 Valor-Hora Geral — Monetário","20.30 Valor-Hora por Especialista — Monetário, múltiplo"], equipe:"Gilcemar", regra:""}},
+  {id:"k3", lane:1, type:"task", x:530, y:270, label:["Vigência e","Renovação"], detail:{
+    titulo:"Definir Vigência e Renovação", tag:"Contrato · Funil 20", objetivo:"Define o período do contrato, renovação automática e percentual de reajuste.",
+    campos:["20.40 Vigência do Contrato — Data início/fim","20.50 Renovação Automática — Sim/Não","20.60 % de Reajuste — Número"], equipe:"Gilcemar", regra:""}},
+  {id:"k4", lane:1, type:"task", x:670, y:270, label:["Cobrança e","Saldo"], detail:{
+    titulo:"Definir Cobrança e Saldo", tag:"Contrato · Funil 20", objetivo:"Define o tipo de cobrança e o saldo de horas estimado, base do bloqueio de alocação.",
+    campos:["20.70 Tipo de Cobrança — Lista","20.80 Saldo de Horas Estimado — Número","20.90 Valor Negociado — Monetário (oculto do GP)"],
+    equipe:"Gilcemar / Financeiro", regra:"Bloqueio de nova alocação deve considerar as horas ESTIMADAS pré-alocadas, não só o realizado."}},
+  {id:"k5", lane:1, type:"gateway", x:810, y:270, label:["Aprovado —","dispara em paralelo"], detail:{
+    titulo:"Gateway Paralelo: Contrato Aprovado", tag:"Contrato · Decisão (AND)", objetivo:"Ao aprovar, dispara dois fluxos ao mesmo tempo: Financeiro (faturamento) e Gestão de Projetos.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"k6", lane:1, type:"end", x:960, y:240, label:["Envia","Faturamento"], msg:true, detail:{
+    titulo:"Envia Faturamento", tag:"Contrato · Fim (mensagem)", objetivo:"Cria a solicitação de faturamento no funil Financeiro, conforme a vigência definida.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"k7", lane:1, type:"end", x:960, y:310, label:["Cria","Projeto"], msg:true, detail:{
+    titulo:"Cria Projeto", tag:"Contrato · Fim (mensagem)", objetivo:"Abre o registro no funil Gestão de Projetos, herdando os dados do contrato aprovado.",
+    campos:[], equipe:"—", regra:""}},
+
+  // GESTAO DE PROJETOS
+  {id:"p0", lane:2, type:"start", x:110, y:430, label:["Contrato","Aprovado"], msg:true, detail:{
+    titulo:"Contrato Aprovado", tag:"Gestão de Projetos · Funil 30", objetivo:"Início do funil de Projetos, recebendo o negócio aprovado no Contrato.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"p1", lane:2, type:"task", x:250, y:430, label:["Cadastrar","Recursos"], detail:{
+    titulo:"Cadastrar Recursos do Projeto", tag:"Gestão de Projetos · Funil 30", objetivo:"Define GP, equipe envolvida, datas e horas alocadas por profissional.",
+    campos:["30.10 Nome do Projeto — Texto","30.20 Cliente — Vínculo (herdado)","30.30 Gerente de Projeto — Vínculo (usuário)","30.40 Equipe Envolvida — Vínculo, múltiplo","30.50 Horas Alocadas por Profissional — Número, múltiplo"],
+    equipe:"GP (Nicole)", regra:""}},
+  {id:"p2", lane:2, type:"task", x:390, y:430, label:["Criar Grupo","de Trabalho"], detail:{
+    titulo:"Criar Grupo de Trabalho", tag:"Gestão de Projetos · Funil 30", objetivo:"Automação cria o Grupo de Trabalho vinculado, já com as tarefas padrão.",
+    campos:[], equipe:"Automação Bitrix", regra:""}},
+  {id:"p3", lane:2, type:"task", x:530, y:430, label:["Acompanhar","Cronograma"], detail:{
+    titulo:"Acompanhar Escopo/Cronograma", tag:"Gestão de Projetos · Funil 30", objetivo:"Mantém o resumo agregado do cronograma no card do negócio.",
+    campos:["30.60 Data de Início Prevista — Data","30.70 Data de Término Prevista — Data (original)","30.90 % Concluído — Número","30.100 Total de Horas Estimadas — Número","30.110 Total de Horas Apontadas — Número","30.120 Status do Cronograma — Lista"],
+    equipe:"GP (Nicole)", regra:""}},
+  {id:"p4", lane:2, type:"task", x:670, y:430, label:["Receber Status","do Grupo"], detail:{
+    titulo:"Receber Atualização de Status", tag:"Gestão de Projetos · Funil 30", objetivo:"Conforme as tarefas do Grupo de Trabalho são concluídas, o status do projeto é atualizado de volta aqui — via de mão dupla.",
+    campos:[], equipe:"Automação Bitrix", regra:""}},
+  {id:"p5", lane:2, type:"end", x:810, y:430, label:["Projeto","Encerrado"], detail:{
+    titulo:"Projeto Encerrado", tag:"Gestão de Projetos · Fim", objetivo:"Fecha o projeto e alimenta o Report Cliente com estimado x realizado.",
+    campos:[], equipe:"—", regra:""}},
+
+  // GRUPO DE TRABALHO
+  {id:"g0", lane:3, type:"start", x:110, y:590, label:["Criado a partir","do Projeto"], msg:true, detail:{
+    titulo:"Grupo de Trabalho Criado", tag:"Grupo de Trabalho", objetivo:"Nasce automaticamente com as tarefas padrão já definidas.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"g1", lane:3, type:"task", x:250, y:590, label:["Elaborar Doc.","de Análise"], detail:{
+    titulo:"Elaborar Documento de Análise", tag:"Grupo de Trabalho", objetivo:"Primeira tarefa padrão: roteiro com cliente, projeto, objetivo, expectativas, requisitos, restrições, riscos, escopo e evidências. Vira o anexo fixado no feed, servindo como evidência formal do projeto.",
+    campos:[], equipe:"GP / Analista", regra:""}},
+  {id:"g2", lane:3, type:"task", x:390, y:590, label:["Cadastrar/Validar","Horas"], detail:{
+    titulo:"Cadastrar Recursos e Validar Horas", tag:"Grupo de Trabalho", objetivo:"Confirma a equipe e valida se as horas alocadas não ultrapassam o saldo do contrato.",
+    campos:[], equipe:"GP", regra:""}},
+  {id:"g3", lane:3, type:"task", x:530, y:590, label:["Executar Tarefas","(Fases)"], detail:{
+    titulo:"Executar Tarefas (Fases/Cronograma)", tag:"Grupo de Trabalho", objetivo:"Execução das fases e tarefas definidas no escopo, com controle de dependências e marcos.",
+    campos:["GT-TAR.01 Fase/Grupo de Tarefas — Lista","GT-TAR.04 Data Planejada Original — Data (imutável)","GT-TAR.05 Data Planejada Atual — Data","GT-TAR.07 Horas Estimadas — Número","GT-TAR.08 Horas Apontadas — Número"],
+    equipe:"Equipe técnica", regra:"Fluxo de aprovação de tarefas ainda em aberto — pendência do próprio mapa mental do cliente."}},
+  {id:"g4", lane:3, type:"task", x:670, y:590, label:["Validação","QA"], detail:{
+    titulo:"Validação / QA", tag:"Grupo de Trabalho", objetivo:"Tarefas que exigem validação técnica antes de fechar a entrega.",
+    campos:["GT-TAR.09 Requer Aprovação — Sim/Não","GT-TAR.11 Status/Impedimento — Lista"], equipe:"Líder técnico / GP", regra:""}},
+  {id:"g5", lane:3, type:"end", x:810, y:560, label:["Status","Concluído"], msg:true, detail:{
+    titulo:"Status Concluído", tag:"Grupo de Trabalho · Fim (mensagem)", objetivo:"Avisa a Gestão de Projetos que o status do projeto deve ser atualizado.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"g6", lane:3, type:"end", x:810, y:630, label:["Despesa","Solicitada"], msg:true, detail:{
+    titulo:"Despesa Solicitada", tag:"Grupo de Trabalho · Fim (mensagem)", objetivo:"Envia a solicitação de compra/despesa do projeto para o funil Financeiro.",
+    campos:[], equipe:"—", regra:"App usado para lançar despesas (Listas ou outro) ainda a confirmar."}},
+
+  // FINANCEIRO
+  {id:"f0", lane:4, type:"start", x:110, y:750, label:["Fatura ou","Despesa"], msg:true, detail:{
+    titulo:"Fatura ou Despesa Recebida", tag:"Financeiro · Funil 40", objetivo:"Início do funil Financeiro — recebe tanto o faturamento do Contrato quanto as despesas do Grupo de Trabalho.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"f1", lane:4, type:"task", x:250, y:750, label:["Registrar","Solicitação"], detail:{
+    titulo:"Registrar Solicitação", tag:"Financeiro · Funil 40", objetivo:"Classifica o tipo de solicitação e vincula ao projeto/contrato de origem.",
+    campos:["40.10 Tipo de Solicitação — Lista","40.20 Projeto/Contrato Vinculado — Vínculo"], equipe:"Financeiro", regra:""}},
+  {id:"f2", lane:4, type:"task", x:390, y:750, label:["Analisar e","Aprovar"], detail:{
+    titulo:"Analisar e Aprovar", tag:"Financeiro · Funil 40", objetivo:"Avalia categoria, valor, comprovante e reembolso, e define o aprovador.",
+    campos:["40.30 Categoria de Despesa — Lista","40.40 Valor Solicitado — Monetário","40.50 Comprovante/Anexo — Arquivo","40.60 Reembolsável pelo Cliente — Sim/Não","40.70 Aprovador — Vínculo (usuário)"],
+    equipe:"Financeiro (Dionéia)", regra:""}},
+  {id:"f3", lane:4, type:"gateway", x:530, y:750, label:["Aprovado?"], detail:{
+    titulo:"Gateway: Aprovado?", tag:"Financeiro · Decisão (XOR)", objetivo:"Decide se a solicitação segue para pagamento ou é reprovada.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"f4", lane:4, type:"end", x:670, y:750, label:["Pago /","Concluído"], detail:{
+    titulo:"Pago / Concluído", tag:"Financeiro · Fim", objetivo:"Baixa financeira, fecha o ciclo e alimenta o Report Cliente.",
+    campos:[], equipe:"—", regra:""}},
+  {id:"f5", lane:4, type:"end", x:530, y:820, label:["Reprovado"], detail:{
+    titulo:"Reprovado", tag:"Financeiro · Fim", objetivo:"Encerra com justificativa, volta ao solicitante.",
+    campos:[], equipe:"—", regra:""}},
+];
+
+// static connectors (cross-lane message flows), drawn dashed
+const crossEdges = [
+  {from:"c7", to:"k0"},
+  {from:"k6", to:"f0"},
+  {from:"k7", to:"p0"},
+  {from:"p2", to:"g0"},
+  {from:"g5", to:"p4"},
+  {from:"g6", to:"f0"},
+];
+
+// same-lane sequence edges (solid, drawn from data order per lane except branches handled explicitly)
+const seqEdges = [
+  ["c0","c1"],["c1","c2"],["c2","c3"],["c3","c4"],["c4","c5"],["c5","c6"],["c6","c7"],["c6","c8"],
+  ["k0","k1"],["k1","k2"],["k2","k3"],["k3","k4"],["k4","k5"],["k5","k6"],["k5","k7"],
+  ["p0","p1"],["p1","p2"],["p2","p3"],["p3","p4"],["p4","p5"],
+  ["g0","g1"],["g1","g2"],["g2","g3"],["g3","g4"],["g4","g5"],["g4","g6"],
+  ["f0","f1"],["f1","f2"],["f2","f3"],["f3","f4"],["f3","f5"],
+];
+
+const byId = {}; nodes.forEach(n => byId[n.id] = n);
+
+const svg = document.getElementById("svgRoot");
+function el(tag, attrs){ const e = document.createElementNS(NS, tag); for(const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+// defs: arrow marker + glow filter
+const defs = el("defs", {});
+const marker = el("marker", {id:"arrow", markerWidth:"9", markerHeight:"9", refX:"7", refY:"3", orient:"auto", markerUnits:"strokeWidth"});
+marker.appendChild(el("path", {d:"M0,0 L0,6 L8,3 z", fill:"#8A8A8A"}));
+defs.appendChild(marker);
+const filter = el("filter", {id:"glow", x:"-100%", y:"-100%", width:"300%", height:"300%"});
+const blur = el("feGaussianBlur", {stdDeviation:"5", result:"blur"});
+const merge = el("feMerge", {});
+merge.appendChild(el("feMergeNode", {in:"blur"}));
+merge.appendChild(el("feMergeNode", {in:"blur"}));
+merge.appendChild(el("feMergeNode", {in:"SourceGraphic"}));
+filter.appendChild(blur); filter.appendChild(merge);
+defs.appendChild(filter);
+svg.appendChild(defs);
+
+// lane bands
+lanes.forEach((lane, i) => {
+  const band = el("rect", {x:20, y:lane.cy-70, width:1240, height:150, rx:4, fill: i%2===0 ? "#FAFAFA" : "#FFFFFF", stroke:"#E3E3E3", "stroke-width":1});
+  svg.appendChild(band);
+  const stripe = el("rect", {x:20, y:lane.cy-70, width:22, height:150, fill:"#14142B"});
+  svg.appendChild(stripe);
+  const t = el("text", {x:34, y:lane.cy, fill:"#FFFFFF", "font-size":10.5, "font-weight":700, "letter-spacing":1.5, "text-anchor":"middle", transform:`rotate(-90 34 ${lane.cy})`});
+  t.textContent = lane.name;
+  svg.appendChild(t);
+});
+
+function centerFor(node){
+  if(node.type === "gateway") return {x:node.x, y:node.y};
+  return {x:node.x, y:node.y};
+}
+
+// draw sequence edges
+function drawEdge(fromId, toId, dashed){
+  const a = byId[fromId], b = byId[toId];
+  const line = el("line", {
+    x1:a.x, y1:a.y, x2:b.x, y2:b.y,
+    stroke:"#8A8A8A", "stroke-width":1.6, "marker-end":"url(#arrow)"
+  });
+  if(dashed) line.setAttribute("stroke-dasharray", "5,4");
+  svg.insertBefore(line, svg.firstChild.nextSibling);
+}
+seqEdges.forEach(([a,b]) => drawEdge(a,b,false));
+crossEdges.forEach(e => drawEdge(e.from, e.to, true));
+
+// draw nodes
+function drawNode(node){
+  const g = el("g", {class:"node", "data-id":node.id});
+  if(node.type === "start" || node.type === "end"){
+    const r = node.type === "end" ? 17 : 16;
+    const sw = node.type === "end" ? 3 : 1.8;
+    g.appendChild(el("circle", {cx:node.x, cy:node.y, r:r, fill:"#FFFFFF", stroke:"#14142B", "stroke-width":sw}));
+    if(node.msg){
+      g.appendChild(el("path", {d:`M${node.x-9},${node.y-6} h18 v11 h-18 z M${node.x-9},${node.y-6} l9,7 l9,-7`, fill:"none", stroke:"#14142B", "stroke-width":1}));
+    }
+  } else if(node.type === "gateway"){
+    const s=24;
+    g.appendChild(el("polygon", {points:`${node.x},${node.y-s} ${node.x+s},${node.y} ${node.x},${node.y+s} ${node.x-s},${node.y}`, fill:"#FFFFFF", stroke:"#14142B", "stroke-width":1.8}));
+    const xmark = el("text", {x:node.x, y:node.y+5, "text-anchor":"middle", "font-size":14, "font-weight":700, fill:"#14142B"});
+    xmark.textContent = "X";
+    g.appendChild(xmark);
+  } else {
+    g.appendChild(el("rect", {x:node.x-55, y:node.y-32, width:110, height:64, rx:9, fill:"#FFFFFF", stroke:"#14142B", "stroke-width":1.5}));
+  }
+  const labelY0 = node.type==="gateway" ? node.y+38 : (node.type==="task" ? node.y : node.y + (node.type==="end"?32:28));
+  node.label.forEach((line, i) => {
+    const t = el("text", {x:node.x, y: node.type==="task" ? node.y - (node.label.length-1)*7 + i*15 : labelY0 + i*12,
+      "text-anchor":"middle", "font-size": node.type==="task" ? 11.5 : 10, "font-weight": node.type==="task" ? 600 : 500,
+      fill: node.type==="task" ? "#14142B" : "#3A3A3A"});
+    t.textContent = line;
+    g.appendChild(t);
+  });
+  g.addEventListener("click", () => showDetail(node));
+  svg.appendChild(g);
+}
+nodes.forEach(drawNode);
+
+// Relatorios box
+const relBox = el("rect", {x:1080, y:395, width:130, height:70, rx:8, fill:"#14142B"});
+svg.appendChild(relBox);
+const relTxt = el("text", {x:1145, y:435, "text-anchor":"middle", "font-size":13, "font-weight":700, fill:"#fff"});
+relTxt.textContent = "RELATÓRIOS";
+svg.appendChild(relTxt);
+[["p5",1080,415],["f4",1080,730]].forEach(([id,rx,ry])=>{
+  const a = byId[id];
+  const line = el("line", {x1:a.x, y1:a.y, x2:1080, y2: id==="p5"?415:430, stroke:"#8A8A8A","stroke-width":1.4,"stroke-dasharray":"5,4","marker-end":"url(#arrow)"});
+  svg.appendChild(line);
+});
+
+// token path (happy path across all lanes)
+const tokenWaypoints = [
+  [110,110],[250,110],[390,110],[530,110],[670,110],[810,110],[950,110],[1100,110],
+  [110,270],[250,270],[390,270],[530,270],[670,270],[810,270],[960,310],
+  [110,430],[250,430],[390,430],
+  [110,590],[250,590],[390,590],[530,590],[670,590],[810,630],
+  [110,750],[250,750],[390,750],[530,750],[670,750]
+];
+const pathD = "M" + tokenWaypoints.map(p=>p.join(",")).join(" L");
+const motionPath = el("path", {id:"tokenPath", d:pathD, fill:"none", stroke:"none"});
+svg.appendChild(motionPath);
+
+const token = el("circle", {r:8, fill:"#D9A441", filter:"url(#glow)"});
+const animateMotion = document.createElementNS(NS, "animateMotion");
+animateMotion.setAttribute("id","tokenMotion");
+animateMotion.setAttribute("dur","16s");
+animateMotion.setAttribute("repeatCount","indefinite");
+const mpath = document.createElementNS(NS, "mpath");
+mpath.setAttributeNS(XLINK, "href", "#tokenPath");
+animateMotion.appendChild(mpath);
+token.appendChild(animateMotion);
+svg.appendChild(token);
+
+// panel
+function showDetail(node){
+  const d = node.detail;
+  const panel = document.getElementById("panel");
+  let camposHtml = "";
+  if(d.campos && d.campos.length){
+    camposHtml = `<p class="section-label">Campos</p><ul>${d.campos.map(c=>`<li>${c}</li>`).join("")}</ul>`;
+  }
+  let regraHtml = d.regra ? `<p class="section-label">Regra / Observação</p><p>${d.regra}</p>` : "";
+  let equipeHtml = d.equipe ? `<p class="section-label">Equipe Responsável</p><p>${d.equipe}</p>` : "";
+  panel.innerHTML = `
+    <p class="panel-kicker">Detalhe da fase</p>
+    <span class="lane-tag">${d.tag}</span>
+    <h2>${d.titulo}</h2>
+    <p>${d.objetivo}</p>
+    ${equipeHtml}
+    ${camposHtml}
+    ${regraHtml}
+  `;
+}
+
+// play/pause toggle
+const btnPlay = document.getElementById("btnPlay");
+let playing = true;
+btnPlay.addEventListener("click", () => {
+  playing = !playing;
+  if(playing){
+    token.style.display = "";
+    animateMotion.beginElement && animateMotion.beginElement();
+    btnPlay.textContent = "Animação: Ligada";
+    btnPlay.classList.add("active");
+  } else {
+    token.style.display = "none";
+    btnPlay.textContent = "Animação: Desligada";
+    btnPlay.classList.remove("active");
+  }
+});
+</script>
+
+</body>
+</html>
